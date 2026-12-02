@@ -371,16 +371,27 @@ function applyFilter() {
 // ==========================================
 async function fetchAttendance() {
     try {
-        const { data, error } = await _supabase
-            .from('attendance')
-            .select(`
-                id, work_date, type, check_in, check_out, leave_type, notes, employee_id,
-                employees ( name )
-            `);
+        // Supabase는 한 번에 최대 1000건만 돌려주므로 1000건씩 나눠서 전부 가져온다
+        // (한 번에 가져오면 기록이 1000건을 넘는 순간 최근 기록이 달력에서 사라짐)
+        const PAGE_SIZE = 1000;
+        const data = [];
+        for (let from = 0; ; from += PAGE_SIZE) {
+            const { data: page, error } = await _supabase
+                .from('attendance')
+                .select(`
+                    id, work_date, type, check_in, check_out, leave_type, notes, employee_id,
+                    employees ( name )
+                `)
+                .order('work_date', { ascending: true })
+                .order('id', { ascending: true })
+                .range(from, from + PAGE_SIZE - 1);
 
-        if (error) {
-            console.error("근태 데이터 로드 실패:", error);
-            return;
+            if (error) {
+                console.error("근태 데이터 로드 실패:", error);
+                return;
+            }
+            data.push(...page);
+            if (page.length < PAGE_SIZE) break;
         }
 
         allEvents = data.map(record => {
